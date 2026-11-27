@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steam Playtime</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one column; a big odometer total up top, then breakdown tiles, then a ranked bar list of games. */
+:root {
+  --bg: #eef1f5;
+  --surface: #ffffff;
+  --ink: #141a24;
+  --muted: #5b6577;
+  --line: #d6dce6;
+  --accent: #d9661f;      /* warm "on-air" amber */
+  --accent-soft: #f7e1d2;
+  --bar: #2f4a73;
+  --bar-track: #e3e8f0;
+  --error: #b3261e;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10141b; --surface: #171d27; --ink: #e9edf3; --muted: #95a0b3; --line: #2a3342;
+    --accent: #f08a45; --accent-soft: #3a2618; --bar: #7fa3d6; --bar-track: #232b39; --error: #ff8a80;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.55 var(--body);
+}
+.wrap { max-width: 920px; margin: 0 auto; padding: 40px 16px 80px; display: grid; gap: 28px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; }
+h1 { font: 800 clamp(28px, 5vw, 40px)/1 var(--display); margin: 0; letter-spacing: -0.02em; }
+h1 span { color: var(--accent); }
+.tag { color: var(--muted); margin: 0; }
+
+form.scan {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 18px; display: grid; gap: 14px;
+  grid-template-columns: 1fr 1fr auto; align-items: end;
+}
+@media (max-width: 720px) { form.scan { grid-template-columns: 1fr; } }
+label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; min-width: 0; }
+label small { font-weight: 400; color: var(--muted); }
+label small a { color: var(--accent); }
+input[type=text], input[type=password] {
+  width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--ink); font: 14px var(--mono);
+}
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.remember { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-weight: 400; color: var(--muted); }
+button {
+  font: 600 14px var(--body); cursor: pointer; border-radius: 7px; border: 1px solid transparent;
+  padding: 11px 20px; background: var(--accent); color: #fff;
+}
+button:disabled { opacity: .6; cursor: progress; }
+button.ghost { background: transparent; color: var(--ink); border-color: var(--line); padding: 7px 12px; font-weight: 500; }
+.msg { margin: 0; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--error); color: var(--error); background: var(--surface); }
+.example { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.example b { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; background: var(--accent-soft); color: var(--accent); padding: 3px 7px; border-radius: 4px; }
+
+.hero { display: grid; gap: 14px; }
+.who { display: flex; align-items: center; gap: 12px; color: var(--muted); }
+.who img { width: 40px; height: 40px; border-radius: 6px; }
+.who strong { color: var(--ink); font-weight: 600; }
+.odometer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; }
+.digits { display: flex; gap: 4px; }
+.digit, .comma {
+  font: 600 clamp(44px, 11vw, 92px)/1 var(--mono); font-variant-numeric: tabular-nums;
+}
+.digit {
+  background: var(--ink); color: var(--bg); border-radius: 8px;
+  padding: 10px clamp(6px, 1.2vw, 12px) 8px; position: relative; overflow: hidden;
+}
+.digit::after { content: ""; position: absolute; inset: 50% 0 auto; height: 1px; background: var(--bg); opacity: .25; }
+.comma { color: var(--muted); align-self: flex-end; padding-bottom: 6px; }
+.unit { font: 800 clamp(22px, 4vw, 32px)/1 var(--display); color: var(--accent); padding-bottom: 10px; }
+.sub { font-size: 17px; margin: 0; max-width: 62ch; }
+.sub em { font-style: normal; font-weight: 600; color: var(--accent); }
+
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+@media (max-width: 720px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.tile { background: var(--surface); padding: 16px; display: grid; gap: 4px; }
+.tile .k { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tile .v { font: 800 26px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.tile .n { font-size: 13px; color: var(--muted); }
+
+.equiv { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 13px; background: var(--surface); }
+.chip b { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+section.games { display: grid; gap: 12px; }
+.games-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+h2 { font: 800 22px/1.2 var(--display); margin: 0; }
+.games-head input { width: min(260px, 100%); }
+ol.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.row {
+  display: grid; grid-template-columns: 2.2em 32px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 8px 10px; border-radius: 8px;
+}
+.row:hover { background: var(--surface); }
+.rank { font: 400 12px var(--mono); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.icon { width: 32px; height: 32px; border-radius: 4px; background: var(--bar-track); object-fit: cover; }
+.mid { display: grid; gap: 5px; min-width: 0; }
+.name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.track { height: 6px; background: var(--bar-track); border-radius: 3px; overflow: hidden; }
+.fill { height: 100%; background: var(--bar); border-radius: 3px; }
+.row:first-child .fill { background: var(--accent); }
+.hrs { font: 600 14px var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.hrs small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+.more { justify-self: start; }
+footer { font-size: 13px; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .fill { transition: width .6s ease; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Steam <span>Playtime</span></h1>
+    <p class="tag">How many hours has your library taken from you?</p>
+  </header>
+
+  <form class="scan" id="scan">
+    <label for="profile">Steam profile
+      <input type="text" id="profile" placeholder="steamcommunity.com/id/yourname" autocomplete="off" required>
+      <small>Profile URL, custom ID, or 17-digit SteamID64</small>
+    </label>
+    <label for="key" id="keyLabel">Steam Web API key
+      <input type="password" id="key" placeholder="32-character key" autocomplete="off">
+      <small>Free at <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">steamcommunity.com/dev/apikey</a></small>
+    </label>
+    <button type="submit" id="go">Scan library</button>
+    <label class="remember" for="rememberKey"><input type="checkbox" id="rememberKey"> Remember my key and profile in this browser</label>
+  </form>
+
+  <p class="msg" id="msg" hidden></p>
+  <p class="example" id="exampleNote"><b>Example</b> These are sample numbers. Scan your profile to see your own.</p>
+
+  <section class="hero" aria-live="polite">
+    <div class="who" id="who" hidden><img id="avatar" alt=""><span>Library of <strong id="pname"></strong></span></div>
+    <div class="odometer"><div class="digits" id="digits"></div><span class="unit">hours</span></div>
+    <p class="sub" id="sub"></p>
+  </section>
+
+  <div class="tiles" id="tiles"></div>
+  <div class="equiv" id="equiv"></div>
+
+  <section class="games">
+    <div class="games-head">
+      <h2>Where the hours went</h2>
+      <input type="text" id="filter" placeholder="Filter games" aria-label="Filter games">
+    </div>
+    <ol class="list" id="list"></ol>
+    <button type="button" class="ghost more" id="more" hidden>Show all games</button>
+  </section>
+
+  <footer>Playtime comes from Steam's own counter, which started tracking around 2009. Hours played offline or before then may be missing.</footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("en-US");
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+const EXAMPLE = {
+  player: { name: "Example player", avatar: "", created: Math.floor(Date.UTC(2013, 5, 1) / 1000) },
+  games: [
+    ["Counter-Strike 2", 61200, 540], ["Dota 2", 48300, 0], ["Terraria", 12600, 0], ["Stardew Valley", 9420, 310],
+    ["The Witcher 3: Wild Hunt", 7380, 0], ["Hades", 4210, 0], ["Factorio", 3990, 120], ["Portal 2", 1240, 0],
+    ["Hollow Knight", 2650, 0], ["Rocket League", 5800, 0], ["Slay the Spire", 3100, 0], ["Half-Life 2", 0, 0],
+    ["Disco Elysium", 0, 0], ["Outer Wilds", 0, 0],
+  ].map(([name, minutes, m2], i) => ({ appid: i, name, minutes, minutes_2weeks: m2, last_played: 0, icon: "" })),
+};
+
+let data = null, showAll = false;
+
+function render(d, isExample) {
+  data = d;
+  const games = [...d.games].sort((a, b) => b.minutes - a.minutes);
+  const totalMin = games.reduce((s, g) => s + g.minutes, 0);
+  const hours = Math.round(totalMin / 60);
+  const played = games.filter(g => g.minutes > 0);
+  const never = games.length - played.length;
+  const twoWeeks = games.reduce((s, g) => s + g.minutes_2weeks, 0) / 60;
+
+  $("exampleNote").hidden = !isExample;
+  $("who").hidden = isExample || !d.player.name;
+  $("pname").textContent = d.player.name;
+  if (d.player.avatar) $("avatar").src = d.player.avatar; else $("avatar").removeAttribute("src");
+
+  // Odometer digits
+  const digits = $("digits");
+  digits.replaceChildren();
+  const s = fmt(hours);
+  for (const ch of s) {
+    const el = document.createElement("span");
+    el.className = ch === "," ? "comma" : "digit";
+    el.textContent = ch;
+    digits.appendChild(el);
+  }
+
+  const days = totalMin / 1440;
+  const sub = $("sub");
+  sub.replaceChildren();
+  const add = (t, em) => { const n = em ? document.createElement("em") : document.createTextNode(t); if (em) n.textContent = t; sub.appendChild(n); };
+  add("That's ");
+  add(`${days.toFixed(1)} days`, true);
+  add(" of nonstop gaming");
+  if (d.player.created) {
+    const sinceMin = (Date.now() / 1000 - d.player.created) / 60;
+    const pct = sinceMin > 0 ? (totalMin / sinceMin) * 100 : 0;
+    const yrs = sinceMin / 525960;
+    add(", or ");
+    add(`${pct.toFixed(1)}%`, true);
+    add(` of every minute since the account was made ${yrs.toFixed(1)} years ago.`);
+  } else add(".");
+
+  const top = played[0];
+  const tiles = [
+    ["Games owned", fmt(games.length), `${fmt(played.length)} played at least once`],
+    ["Never launched", fmt(never), games.length ? `${Math.round(never / games.length * 100)}% of the library` : ""],
+    ["Most played", top ? `${fmt(Math.round(top.minutes / 60))} h` : "–", top ? top.name : "Nothing yet"],
+    ["Last 2 weeks", `${twoWeeks.toFixed(1)} h`, `about ${(twoWeeks / 14).toFixed(1)} h a day`],
+  ];
+  $("tiles").replaceChildren(...tiles.map(([k, v, n]) => {
+    const t = document.createElement("div"); t.className = "tile";
+    for (const [cls, txt] of [["k", k], ["v", v], ["n", n]]) { const e = document.createElement("span"); e.className = cls; e.textContent = txt; t.appendChild(e); }
+    return t;
+  }));
+
+  const h = totalMin / 60;
+  const equiv = [
+    [Math.round(h / 40), "full-time work weeks"],
+    [Math.round(h / 2), "feature-length movies"],
+    [Math.round(h / 8), "nights of sleep"],
+    [Math.round(h / 11), "flights from New York to Tokyo"],
+  ];
+  $("equiv").replaceChildren(...equiv.map(([n, label]) => {
+    const c = document.createElement("span"); c.className = "chip";
+    const b = document.createElement("b"); b.textContent = fmt(n);
+    c.append(b, ` ${label}`); return c;
+  }));
+
+  renderList();
+}
+
+function renderList() {
+  const q = $("filter").value.trim().toLowerCase();
+  const all = [...data.games].sort((a, b) => b.minutes - a.minutes);
+  const totalMin = all.reduce((s, g) => s + g.minutes, 0) || 1;
+  const max = all[0]?.minutes || 1;
+  let rows = all.map((g, i) => ({ ...g, rank: i + 1 }));
+  if (q) rows = rows.filter(g => g.name.toLowerCase().includes(q));
+  const limit = q || showAll ? rows.length : 15;
+  $("more").hidden = !!q || rows.length <= 15;
+  $("more").textContent = showAll ? "Show top 15" : `Show all ${fmt(rows.length)} games`;
+
+  $("list").replaceChildren(...rows.slice(0, limit).map(g => {
+    const li = document.createElement("li"); li.className = "row";
+    const rank = document.createElement("span"); rank.className = "rank"; rank.textContent = g.rank;
+    const img = document.createElement("img"); img.className = "icon"; img.alt = ""; img.loading = "lazy";
+    if (g.icon && /^[0-9a-f]+$/i.test(g.icon)) img.src = `https://media.steampowered.com/steamcommunity/public/images/apps/${encodeURIComponent(g.appid)}/${g.icon}.jpg`;
+    const mid = document.createElement("div"); mid.className = "mid";
+    const name = document.createElement("span"); name.className = "name"; name.textContent = g.name; name.title = g.name;
+    const track = document.createElement("div"); track.className = "track";
+    const fill = document.createElement("div"); fill.className = "fill"; fill.style.width = `${(g.minutes / max) * 100}%`;
+    track.appendChild(fill); mid.append(name, track);
+    const hrs = document.createElement("span"); hrs.className = "hrs";
+    const hh = g.minutes / 60;
+    hrs.textContent = g.minutes === 0 ? "0 h" : hh < 10 ? `${hh.toFixed(1)} h` : `${fmt(Math.round(hh))} h`;
+    const sm = document.createElement("small");
+    sm.textContent = g.minutes === 0 ? "never played" : `${((g.minutes / totalMin) * 100).toFixed(1)}% of total`;
+    hrs.appendChild(sm);
+    li.append(rank, img, mid, hrs);
+    return li;
+  }));
+}
+
+$("filter").addEventListener("input", renderList);
+$("more").addEventListener("click", () => { showAll = !showAll; renderList(); });
+
+$("scan").addEventListener("submit", async e => {
+  e.preventDefault();
+  const profile = $("profile").value.trim();
+  const key = $("key").value.trim();
+  const btn = $("go"), msg = $("msg");
+  msg.hidden = true;
+  btn.disabled = true; btn.textContent = "Scanning…";
+  try {
+    const r = await fetch("/api/library", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profile, key }),
+    });
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error || "Scan failed.");
+    if ($("rememberKey").checked) { store.set("sp_key", key); store.set("sp_profile", profile); }
+    else { store.del("sp_key"); store.del("sp_profile"); }
+    showAll = false; $("filter").value = "";
+    render(body, false);
+  } catch (err) {
+    msg.textContent = err.message === "Failed to fetch"
+      ? "Can't reach the server. Check your connection and try again."
+      : err.message;
+    msg.hidden = false;
+  } finally {
+    btn.disabled = false; btn.textContent = "Scan library";
+  }
+});
+
+// Restore saved values and check whether the server already has a key.
+const savedKey = store.get("sp_key"), savedProfile = store.get("sp_profile");
+if (savedKey) { $("key").value = savedKey; $("rememberKey").checked = true; }
+if (savedProfile) $("profile").value = savedProfile;
+fetch("/api/config").then(r => r.json()).then(c => {
+  if (c.server_has_key) {
+    $("key").placeholder = "Using STEAM_API_KEY from the server";
+    $("keyLabel").querySelector("small").textContent = "Optional: the server already has a key";
+  }
+}).catch(() => {});
+
+render(EXAMPLE, true);
+</script>
+</body>
+</html>
