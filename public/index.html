@@ -180,7 +180,7 @@ footer p { margin: 0; max-width: 75ch; }
   <div class="tiles" id="tiles"></div>
   <div class="equiv" id="equiv"></div>
 
-  <section class="games">
+  <section class="games" id="games">
     <div class="games-head">
       <h2>Where the hours went</h2>
       <input type="text" id="filter" placeholder="Filter games" aria-label="Filter games">
@@ -254,7 +254,27 @@ function el(tag, cls, text) {
 
 function badge(p) { return el("span", `badge ${p}`, LABEL[p]); }
 
+// True when the visitor has filled in the form on screen but hasn't scanned yet.
+function waitingForScan() {
+  if (!isExample) return false;
+  return $("form-xbox").hidden
+    ? $("profile").value.trim() !== "" && ($("key").value.trim() !== "" || serverHasKey)
+    : $("gamertag").value.trim() !== "";
+}
+let serverHasKey = false;
+
+function renderWaiting() {
+  $("exampleNote").hidden = true;
+  $("who").replaceChildren();
+  $("digits").replaceChildren(el("span", "digit", "0"));
+  const btn = $("form-xbox").hidden ? "Scan Steam" : "Scan Xbox";
+  $("sub").textContent = `Press ${btn} to see your hours.`;
+  for (const id of ["tiles", "equiv", "games"]) $(id).hidden = true;
+}
+
 function render() {
+  if (waitingForScan()) return renderWaiting();
+  for (const id of ["tiles", "equiv", "games"]) $(id).hidden = false;
   const src = active();
   const games = allGames();
   const loaded = ["steam", "xbox"].filter(p => src[p]);
@@ -378,6 +398,10 @@ function selectTab(p) {
     $(`form-${q}`).hidden = q !== p;
   }
   store.set("sp_tab", p);
+  if (isExample) render();
+}
+for (const id of ["profile", "key", "gamertag"]) {
+  $(id).addEventListener("input", () => { if (isExample) render(); });
 }
 $("tab-steam").addEventListener("click", () => selectTab("steam"));
 $("tab-xbox").addEventListener("click", () => selectTab("xbox"));
@@ -432,6 +456,8 @@ if (savedGt) $("gamertag").value = savedGt;
 if (store.get("sp_tab") === "xbox") selectTab("xbox");
 fetch("/api/config").then(r => r.json()).then(c => {
   if (c.server_has_key) {
+    serverHasKey = true;
+    if (isExample) render();
     $("key").placeholder = "Not needed on this site";
     $("keyLabel").querySelector("small").textContent = "Optional: this site already has a key";
   }
