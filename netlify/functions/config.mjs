@@ -1,6 +1,9 @@
-// Netlify Function: GET /api/config -> tells the page whether the site already has a Steam key.
+// Netlify Function: GET /api/config -> tells the page which lookups the site has keys for.
 export default async () =>
-  new Response(JSON.stringify({ server_has_key: Boolean(process.env.STEAM_API_KEY) }), {
+  new Response(JSON.stringify({
+    server_has_key: Boolean(process.env.STEAM_API_KEY),
+    xbox_enabled: Boolean(process.env.OPENXBL_KEY),
+  }), {
     headers: { "Content-Type": "application/json; charset=utf-8" },
   });
 
