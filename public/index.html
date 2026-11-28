@@ -21,6 +21,8 @@
   --bar-track: #e3e8f0;
   --xbox: #2e7d32;
   --xbox-soft: #dcefdc;
+  --psn: #3b4fc4;
+  --psn-soft: #e0e4f8;
   --steam-soft: #dde6f3;
   --error: #b3261e;
   --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
@@ -32,7 +34,7 @@
   :root {
     --bg: #10141b; --surface: #171d27; --ink: #e9edf3; --muted: #95a0b3; --line: #2a3342;
     --accent: #f08a45; --accent-soft: #3a2618; --bar: #7fa3d6; --bar-track: #232b39;
-    --xbox: #7cc77f; --xbox-soft: #1c3320; --steam-soft: #1f2b3d; --error: #ff8a80;
+    --xbox: #7cc77f; --xbox-soft: #1c3320; --psn: #9aa8f0; --psn-soft: #22284a; --steam-soft: #1f2b3d; --error: #ff8a80;
     color-scheme: dark;
   }
 }
@@ -86,6 +88,7 @@ button.ghost { background: transparent; color: var(--ink); border-color: var(--l
 .acct button { padding: 2px 8px; font-size: 12px; border-radius: 999px; }
 .badge.steam { background: var(--steam-soft); color: var(--bar); }
 .badge.xbox { background: var(--xbox-soft); color: var(--xbox); }
+.badge.psn { background: var(--psn-soft); color: var(--psn); }
 .odometer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; }
 .digits { display: flex; gap: 4px; }
 .digit, .comma { font: 600 clamp(44px, 11vw, 92px)/1 var(--mono); font-variant-numeric: tabular-nums; }
@@ -123,6 +126,8 @@ ol.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .track { height: 6px; background: var(--bar-track); border-radius: 3px; overflow: hidden; }
 .fill { height: 100%; background: var(--bar); border-radius: 3px; }
 .row.p-xbox .fill { background: var(--xbox); }
+.row.p-psn .fill { background: var(--psn); }
+.tabs { overflow-x: auto; }
 .row:first-child .fill { background: var(--accent); }
 .hrs { font: 600 14px var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .hrs small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
@@ -143,6 +148,7 @@ footer p { margin: 0; max-width: 75ch; }
     <div class="tabs" role="tablist" aria-label="Platform">
       <button type="button" class="tab" role="tab" id="tab-steam" aria-controls="form-steam" aria-selected="true"><span class="dot"></span>Steam</button>
       <button type="button" class="tab" role="tab" id="tab-xbox" aria-controls="form-xbox" aria-selected="false"><span class="dot"></span>Xbox</button>
+      <button type="button" class="tab" role="tab" id="tab-psn" aria-controls="form-psn" aria-selected="false"><span class="dot"></span>PlayStation</button>
     </div>
 
     <form class="scan" id="form-steam" role="tabpanel" aria-labelledby="tab-steam">
@@ -164,7 +170,16 @@ footer p { margin: 0; max-width: 75ch; }
         <small>Covers Xbox One, Series X|S and PC games on your Xbox account</small>
       </label>
       <button type="submit" id="go-xbox">Scan Xbox</button>
-      <p class="note" id="xboxNote">Look up a Steam profile and a gamertag to see one combined total.</p>
+      <p class="note" id="xboxNote">Look up more than one platform to see one combined total.</p>
+    </form>
+
+    <form class="scan one" id="form-psn" role="tabpanel" aria-labelledby="tab-psn" hidden>
+      <label for="onlineId">PSN online ID
+        <input type="text" id="onlineId" placeholder="YourOnlineID" autocomplete="off" maxlength="16" required>
+        <small>Covers PS4 and PS5 games. Gaming history must be visible to Anyone.</small>
+      </label>
+      <button type="submit" id="go-psn">Scan PlayStation</button>
+      <p class="note" id="psnNote">Look up more than one platform to see one combined total.</p>
     </form>
   </div>
 
@@ -190,8 +205,8 @@ footer p { margin: 0; max-width: 75ch; }
   </section>
 
   <footer>
-    <p>Steam playtime comes from Steam's own counter, which started around 2009. Xbox playtime comes from Xbox's "minutes played" stat via OpenXBL, an independent service not run by Microsoft.</p>
-    <p>Not affiliated with Valve or Microsoft.</p>
+    <p>Steam playtime comes from Steam's own counter, which started around 2009. Xbox playtime comes from Xbox's "minutes played" stat via OpenXBL, an independent service not run by Microsoft. PlayStation playtime covers PS4 and PS5 games only.</p>
+    <p>Not affiliated with Valve, Microsoft or Sony Interactive Entertainment.</p>
   </footer>
 </div>
 
@@ -203,7 +218,8 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
-const LABEL = { steam: "Steam", xbox: "Xbox" };
+const LABEL = { steam: "Steam", xbox: "Xbox", psn: "PlayStation" };
+const PLATFORMS = ["steam", "xbox", "psn"];
 
 const EXAMPLE = {
   steam: {
@@ -222,7 +238,7 @@ const EXAMPLE = {
   },
 };
 
-let results = { steam: null, xbox: null };
+let results = { steam: null, xbox: null, psn: null };
 let showAll = false, isExample = true;
 
 function active() {
@@ -232,7 +248,7 @@ function active() {
 
 function allGames() {
   const src = active(), out = [];
-  for (const p of ["steam", "xbox"]) {
+  for (const p of PLATFORMS) {
     if (!src[p]) continue;
     for (const g of src[p].games) out.push({ ...g, platform: p });
   }
@@ -240,6 +256,7 @@ function allGames() {
 }
 
 function iconFor(g) {
+  if (g.platform === "psn") return /^https:\/\//.test(g.icon_url || "") ? g.icon_url : "";
   if (g.platform === "xbox") return /^https:\/\//.test(g.icon_url || "") ? g.icon_url + (g.icon_url.includes("?") ? "&" : "?") + "w=64&h=64" : "";
   if (g.icon && /^[0-9a-f]+$/i.test(g.icon)) return `https://media.steampowered.com/steamcommunity/public/images/apps/${encodeURIComponent(g.appid)}/${g.icon}.jpg`;
   return "";
@@ -257,9 +274,9 @@ function badge(p) { return el("span", `badge ${p}`, LABEL[p]); }
 // True when the visitor has filled in the form on screen but hasn't scanned yet.
 function waitingForScan() {
   if (!isExample) return false;
-  return $("form-xbox").hidden
-    ? $("profile").value.trim() !== "" && ($("key").value.trim() !== "" || serverHasKey)
-    : $("gamertag").value.trim() !== "";
+  if (!$("form-xbox").hidden) return $("gamertag").value.trim() !== "";
+  if (!$("form-psn").hidden) return $("onlineId").value.trim() !== "";
+  return $("profile").value.trim() !== "" && ($("key").value.trim() !== "" || serverHasKey);
 }
 let serverHasKey = false;
 
@@ -267,7 +284,7 @@ function renderWaiting() {
   $("exampleNote").hidden = true;
   $("who").replaceChildren();
   $("digits").replaceChildren(el("span", "digit", "0"));
-  const btn = $("form-xbox").hidden ? "Scan Steam" : "Scan Xbox";
+  const btn = !$("form-xbox").hidden ? "Scan Xbox" : !$("form-psn").hidden ? "Scan PlayStation" : "Scan Steam";
   $("sub").textContent = `Press ${btn} to see your hours.`;
   for (const id of ["tiles", "equiv", "games"]) $(id).hidden = true;
 }
@@ -277,14 +294,13 @@ function render() {
   for (const id of ["tiles", "equiv", "games"]) $(id).hidden = false;
   const src = active();
   const games = allGames();
-  const loaded = ["steam", "xbox"].filter(p => src[p]);
+  const loaded = PLATFORMS.filter(p => src[p]);
   const totalMin = games.reduce((s, g) => s + g.minutes, 0);
   const hours = Math.round(totalMin / 60);
   const steam = src.steam;
 
   $("exampleNote").hidden = !isExample;
-  $("tab-steam").classList.toggle("loaded", !isExample && !!results.steam);
-  $("tab-xbox").classList.toggle("loaded", !isExample && !!results.xbox);
+  for (const p of PLATFORMS) $(`tab-${p}`).classList.toggle("loaded", !isExample && !!results[p]);
 
   // Accounts row
   const who = $("who");
@@ -296,7 +312,7 @@ function render() {
       if (/^https:\/\//.test(src[p].player.avatar || "")) img.src = src[p].player.avatar;
       const x = el("button", "ghost", "Remove"); x.type = "button";
       x.setAttribute("aria-label", `Remove ${LABEL[p]} account`);
-      x.addEventListener("click", () => { results[p] = null; if (!results.steam && !results.xbox) isExample = true; showAll = false; render(); });
+      x.addEventListener("click", () => { results[p] = null; if (!PLATFORMS.some(q => results[q])) isExample = true; showAll = false; render(); });
       a.append(img, badge(p), el("strong", "", src[p].player.name || "Unknown"), x);
       who.appendChild(a);
     }
@@ -310,7 +326,8 @@ function render() {
   const sub = $("sub");
   sub.replaceChildren();
   const add = (t, em) => sub.appendChild(em ? el("em", "", t) : document.createTextNode(t));
-  add(loaded.length > 1 ? "Across Steam and Xbox, that's " : "That's ");
+  const names = loaded.map(p => LABEL[p]);
+  add(loaded.length > 1 ? `Across ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}, that's ` : "That's ");
   add(`${(totalMin / 1440).toFixed(1)} days`, true);
   add(" of nonstop gaming");
   if (steam && steam.player.created) {
@@ -393,18 +410,17 @@ function renderList() {
 
 // Tabs
 function selectTab(p) {
-  for (const q of ["steam", "xbox"]) {
+  for (const q of PLATFORMS) {
     $(`tab-${q}`).setAttribute("aria-selected", String(q === p));
     $(`form-${q}`).hidden = q !== p;
   }
   store.set("sp_tab", p);
   if (isExample) render();
 }
-for (const id of ["profile", "key", "gamertag"]) {
+for (const id of ["profile", "key", "gamertag", "onlineId"]) {
   $(id).addEventListener("input", () => { if (isExample) render(); });
 }
-$("tab-steam").addEventListener("click", () => selectTab("steam"));
-$("tab-xbox").addEventListener("click", () => selectTab("xbox"));
+for (const p of PLATFORMS) $(`tab-${p}`).addEventListener("click", () => selectTab(p));
 
 $("filter").addEventListener("input", renderList);
 $("more").addEventListener("click", () => { showAll = !showAll; renderList(); });
@@ -417,7 +433,7 @@ async function scan(platform, url, payload, btn, label) {
     const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body.error || "Scan failed. Try again.");
-    if (isExample) { results = { steam: null, xbox: null }; isExample = false; }
+    if (isExample) { results = { steam: null, xbox: null, psn: null }; isExample = false; }
     results[platform] = body;
     showAll = false; $("filter").value = "";
     render();
@@ -448,12 +464,22 @@ $("form-xbox").addEventListener("submit", async e => {
   if (ok) store.set("sp_gamertag", gamertag);
 });
 
+$("form-psn").addEventListener("submit", async e => {
+  e.preventDefault();
+  const onlineId = $("onlineId").value.trim();
+  const ok = await scan("psn", "/api/psn", { onlineId }, $("go-psn"), "Scan PlayStation");
+  if (ok) store.set("sp_psn", onlineId);
+});
+
 // Restore saved values and check what the server supports.
 const savedKey = store.get("sp_key"), savedProfile = store.get("sp_profile"), savedGt = store.get("sp_gamertag");
 if (savedKey) { $("key").value = savedKey; $("rememberKey").checked = true; }
 if (savedProfile) $("profile").value = savedProfile;
 if (savedGt) $("gamertag").value = savedGt;
-if (store.get("sp_tab") === "xbox") selectTab("xbox");
+const savedPsn = store.get("sp_psn");
+if (savedPsn) $("onlineId").value = savedPsn;
+const savedTab = store.get("sp_tab");
+if (PLATFORMS.includes(savedTab) && savedTab !== "steam") selectTab(savedTab);
 fetch("/api/config").then(r => r.json()).then(c => {
   if (c.server_has_key) {
     serverHasKey = true;
@@ -464,6 +490,10 @@ fetch("/api/config").then(r => r.json()).then(c => {
   if (c.xbox_enabled === false) {
     $("go-xbox").disabled = true;
     $("xboxNote").textContent = "Xbox lookups aren't switched on for this site yet.";
+  }
+  if (c.psn_enabled === false) {
+    $("go-psn").disabled = true;
+    $("psnNote").textContent = "PlayStation lookups aren't switched on for this site yet.";
   }
 }).catch(() => {});
 
